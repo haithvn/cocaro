@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Cờ Caro (AI Thông Minh)</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --board-bg: #eecfa1;
+            --line-color: #8b4513;
+            --cell-size: 40px;
+            --primary-color: #4CAF50;
+            --text-color: #333;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            color: var(--text-color);
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+
+        .status-bar {
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        #status {
+            color: #d32f2f;
+        }
+
+        .game-container {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(10, var(--cell-size));
+            grid-template-rows: repeat(10, var(--cell-size));
+            background-color: var(--board-bg);
+            border: 5px solid var(--line-color);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            border: 1px solid rgba(139, 69, 19, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        /* Hiệu ứng hover */
+        .cell:not(.x):not(.o):hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .cell.x::before, .cell.x::after {
+            content: '';
+            position: absolute;
+            width: 80%;
+            height: 4px;
+            background-color: #2196F3; /* Màu Xanh cho người */
+            border-radius: 2px;
+        }
+        .cell.x::before { transform: rotate(45deg); }
+        .cell.x::after { transform: rotate(-45deg); }
+
+        .cell.o::before {
+            content: '';
+            position: absolute;
+            width: 70%;
+            height: 70%;
+            border: 4px solid #f44336; /* Màu Đỏ cho máy */
+            border-radius: 50%;
+        }
+
+        .cell.last-move {
+            background-color: rgba(255, 255, 0, 0.4);
+        }
+
+        .controls {
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .rules {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #666;
+            text-align: center;
+            max-width: 400px;
+        }
+
+        @media (max-width: 500px) {
+            :root {
+                --cell-size: 32px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1>Cờ Caro 10x10</h1>
+        <div class="status-bar">
+            <span>Lượt: <span id="current-turn">Người chơi (X)</span></span>
+        </div>
+        
+        <div class="board" id="board">
+            <!-- Các ô cờ sẽ được tạo bằng JS -->
+        </div>
+
+        <div id="status"></div>
+
+        <div class="controls">
+            <button onclick="resetGame()">Ván Mới</button>
+        </div>
+
+        <div class="rules">
+            Luật chơi: Thắng khi có 5 quân liên tiếp (Ngang, Dọc, Chéo). <br>
+            <strong>Lưu ý:</strong> Bị chặn 2 đầu không được tính thắng.
+        </div>
+    </div>
+
+    <script>
+        const BOARD_SIZE = 10;
+        const EMPTY = '';
+        const PLAYER = 'x';
+        const AI = 'o';
+        
+        let board = [];
+        let gameActive = true;
+        let currentPlayer = PLAYER; // Người chơi đi trước
+        let lastMove = null;
+
+        const boardElement = document.getElementById('board');
+        const statusElement = document.getElementById('status');
+        const turnElement = document.getElementById('current-turn');
+
+        // Khởi tạo game
+        function initGame() {
+            boardElement.innerHTML = '';
+            board = Array(BOARD_SIZE).fill().map(() => Array(BOARD_SIZE).fill(EMPTY));
+            gameActive = true;
+            currentPlayer = PLAYER;
+            lastMove = null;
+            statusElement.innerText = '';
+            turnElement.innerText = "Người chơi (X)";
+            turnElement.style.color = "#2196F3";
+
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    cell.addEventListener('click', handleCellClick);
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        function handleCellClick(e) {
+            if (!gameActive || currentPlayer === AI) return;
+
+            const r = parseInt(e.target.dataset.row);
+            const c = parseInt(e.target.dataset.col);
+
+            if (board[r][c] !== EMPTY) return;
+
+            makeMove(r, c, PLAYER);
+        }
+
+        function makeMove(r, c, player) {
+            board[r][c] = player;
+            const cell = document.querySelector(`.cell[data-row='${r}'][data-col='${c}']`);
+            cell.classList.add(player);
+            
+            // Highlight nước đi cuối
+            if (lastMove) {
+                const prevCell = document.querySelector(`.cell[data-row='${lastMove.r}'][data-col='${lastMove.c}']`);
+                if(prevCell) prevCell.classList.remove('last-move');
+            }
+            cell.classList.add('last-move');
+            lastMove = {r, c};
+
+            if (checkWin(r, c, player)) {
+                endGame(player === PLAYER ? "Bạn thắng!" : "Máy thắng!");
+                return;
+            }
+
+            if (checkDraw()) {
+                endGame("Hòa!");
+                return;
+            }
+
+            // Đổi lượt
+            currentPlayer = player === PLAYER ? AI : PLAYER;
+            updateTurnDisplay();
+
+            if (currentPlayer === AI) {
+                setTimeout(aiMove, 300); // Delay một chút cho tự nhiên
+            }
+        }
+
+        function updateTurnDisplay() {
+            if (currentPlayer === PLAYER) {
+                turnElement.innerText = "Người chơi (X)";
+                turnElement.style.color = "#2196F3";
+            } else {
+                turnElement.innerText = "Máy đang nghĩ...";
+                turnElement.style.color = "#f44336";
+            }
+        }
+
+        function endGame(message) {
+            gameActive = false;
+            statusElement.innerText = message;
+            turnElement.innerText = "Kết thúc";
+        }
+
+        function checkDraw() {
+            return board.every(row => row.every(cell => cell !== EMPTY));
+        }
+
+        // --- Logic Kiểm tra thắng (Có luật chặn 2 đầu) ---
+        function checkWin(r, c, player) {
+            const directions = [
+                [0, 1],  // Ngang
+                [1, 0],  // Dọc
+                [1, 1],  // Chéo chính
+                [1, -1]  // Chéo phụ
+            ];
+
+            for (let [dr, dc] of directions) {
+                let count = 1;
+                let blockedEnds = 0;
+
+                // Kiểm tra hướng dương
+                let i = 1;
+                while (isValid(r + dr * i, c + dc * i) && board[r + dr * i][c + dc * i] === player) {
+                    count++;
+                    i++;
+                }
+                // Kiểm tra chặn đầu dương
+                if (!isValid(r + dr * i, c + dc * i) || board[r + dr * i][c + dc * i] !== EMPTY) {
+                    blockedEnds++;
+                }
+
+                // Kiểm tra hướng âm
+                let j = 1;
+                while (isValid(r - dr * j, c - dc * j) && board[r - dr * j][c - dc * j] === player) {
+                    count++;
+                    j++;
+                }
+                // Kiểm tra chặn đầu âm
+                if (!isValid(r - dr * j, c - dc * j) || board[r - dr * j][c - dc * j] !== EMPTY) {
+                    blockedEnds++;
+                }
+
+                // Luật: Đủ 5 con và KHÔNG bị chặn cả 2 đầu
+                if (count >= 5 && blockedEnds < 2) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function isValid(r, c) {
+            return r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE;
+        }
+
+        // --- AI Logic (Heuristic) ---
+        function aiMove() {
+            // Chiến thuật: Tìm nước đi có điểm cao nhất
+            // Điểm dựa trên: Tạo chuỗi của mình (Tấn công) hoặc Chặn chuỗi đối phương (Phòng thủ)
+            
+            let bestScore = -Infinity;
+            let move = null;
+
+            // Mảng điểm ưu tiên (Càng gần giữa càng tốt một chút để AI không đánh quá biên lúc đầu)
+            const centerBias = [
+                [0,0,0,0,0,0,0,0,0,0],
+                [0,1,1,1,1,1,1,1,1,0],
+                [0,1,2,2,2,2,2,2,1,0],
+                [0,1,2,3,3,3,3,2,1,0],
+                [0,1,2,3,4,4,3,2,1,0],
+                [0,1,2,3,4,4,3,2,1,0],
+                [0,1,2,3,3,3,3,2,1,0],
+                [0,1,2,2,2,2,2,2,1,0],
+                [0,1,1,1,1,1,1,1,1,0],
+                [0,0,0,0,0,0,0,0,0,0]
+            ];
+
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (board[r][c] === EMPTY) {
+                        // Tính điểm tấn công (AI)
+                        let attackScore = evaluatePoint(r, c, AI, PLAYER);
+                        // Tính điểm phòng thủ (Chặn Player)
+                        let defenseScore = evaluatePoint(r, c, PLAYER, AI);
+                        
+                        // AI thường ưu tiên phòng thủ nếu nguy cấp, nhưng tấn công nếu có cơ hội thắng ngay
+                        // Công thức tổng hợp điểm
+                        let currentScore = Math.max(attackScore, defenseScore);
+
+                        // Nếu nước này giúp AI thắng ngay lập tức -> Đi luôn
+                        if (attackScore >= 10000) currentScore = 20000;
+                        // Nếu nước này chặn đối thủ thắng -> Ưu tiên rất cao
+                        else if (defenseScore >= 10000) currentScore = 15000;
+                        else {
+                            // Cân bằng công thủ + vị trí bàn cờ
+                            currentScore = attackScore + defenseScore + centerBias[r][c];
+                        }
+
+                        if (currentScore > bestScore) {
+                            bestScore = currentScore;
+                            move = {r, c};
+                        } else if (currentScore === bestScore) {
+                             // Random nhẹ để không quá máy móc
+                             if(Math.random() > 0.5) move = {r, c};
+                        }
+                    }
+                }
+            }
+
+            if (move) {
+                makeMove(move.r, move.c, AI);
+            }
+        }
+
+        // Hàm đánh giá điểm cho một ô trống dựa trên phe 'me' và phe địch 'enemy'
+        function evaluatePoint(r, c, me, enemy) {
+            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            let totalScore = 0;
+
+            for (let [dr, dc] of directions) {
+                let count = 1; // Bản thân ô đang xét nếu đánh vào
+                let blocked = 0;
+                
+                // Đếm xuôi
+                let i = 1;
+                while (isValid(r + dr * i, c + dc * i) && board[r + dr * i][c + dc * i] === me) {
+                    count++;
+                    i++;
+                }
+                if (!isValid(r + dr * i, c + dc * i) || board[r + dr * i][c + dc * i] === enemy) {
+                    blocked++;
+                }
+
+                // Đếm ngược
+                let j = 1;
+                while (isValid(r - dr * j, c - dc * j) && board[r - dr * j][c - dc * j] === me) {
+                    count++;
+                    j++;
+                }
+                if (!isValid(r - dr * j, c - dc * j) || board[r - dr * j][c - dc * j] === enemy) {
+                    blocked++;
+                }
+
+                totalScore += getScore(count, blocked);
+            }
+            return totalScore;
+        }
+
+        function getScore(count, blocked) {
+            if (blocked >= 2) return 0; // Bị chặn 2 đầu coi như vô dụng (theo luật)
+            
+            switch (count) {
+                case 5: return 100000; // Thắng chắc
+                case 4: return 10000;  // Rất nguy hiểm
+                case 3: return 1000;
+                case 2: return 100;
+                case 1: return 10;
+                default: return 0;
+            }
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        // Start
+        initGame();
+    </script>
+</body>
+</html>

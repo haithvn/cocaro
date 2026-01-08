@@ -1,0 +1,9 @@
+Hãy gen ra một bản html game cờ caro đánh giữa người chơi và máy
+
+Tôi muốn bạn tiến hành theo cách sau:
+
+Lập kế hoạch cách bạn sẽ thiết kế và viết mã cho ứng dụng này.
+
+Hỏi tôi bất kỳ điểm nào cần làm rõ trong quá trình đó.
+
+Khi tôi đồng ý với kế hoạch, hãy tạo mã nguồn và cung cấp cho tôi hướng dẫn để chạy và kiểm thử ứng dụng trên máy cục bộ (local).
